@@ -21,6 +21,7 @@ from .utils import (
     process_book_row, 
     recalculate_book_rating, 
     recalculate_read_status,
+    safe_html,
     RELATION_MAP
 )
 
@@ -37,6 +38,7 @@ templates = Jinja2Templates(directory="app/templates")
 templates.env.filters["format_minutes"] = format_minutes
 templates.env.filters["format_runtime"] = format_runtime
 templates.env.filters["urlencode"] = urllib.parse.quote_plus
+templates.env.filters["safe_html"] = safe_html
 
 @app.exception_handler(404)
 async def custom_404_handler(request: Request, exc: StarletteHTTPException):
@@ -281,7 +283,7 @@ async def search_api(request: Request, query: str = Form(...)):
     results = await search_aggregated(query)
     return templates.TemplateResponse(request, "partials/search_row.html", {"request": request, "results": results})
 
-@app.post("/api/add_book")
+@app.post("/api/add_book", response_class=HTMLResponse)
 async def add_book(google_id: str = Form(...), title: str = Form(...), author: str = Form(...), cover: str = Form(...), pages: int = Form(0), summary: str = Form(""), genres: str = Form(""), rating: float = Form(0.0), year: str = Form(""), isbn13: str = Form(None), olid: str = Form(None), content_score: int = Form(0)):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -370,7 +372,7 @@ async def add_manual_post(
         cursor.execute("SELECT id, cover_url FROM books WHERE title = ? AND author = ?", (title, author))
         existing_book = cursor.fetchone()
 
-    # 3. Update or Insert Core Book
+    # 3. Update or Insert Core Book (fields left blank keep their saved value)
     if existing_book:
         book_id = existing_book['id']
         current_db_cover = existing_book['cover_url']
@@ -378,9 +380,13 @@ async def add_manual_post(
         
         sql = """
             UPDATE books 
-            SET subtitle = ?, publisher = ?, publication_year = ?, total_pages = ?, 
-                total_audio_minutes = ?, summary = ?, series_name = ?, series_index = ?, 
-                goodreads_id = ?, asin = ?, olid = ?, genres = ?
+            SET subtitle = COALESCE(?, subtitle), publisher = COALESCE(?, publisher), 
+                publication_year = COALESCE(?, publication_year), 
+                total_pages = COALESCE(NULLIF(?, 0), total_pages), 
+                total_audio_minutes = COALESCE(NULLIF(?, 0), total_audio_minutes), 
+                summary = COALESCE(?, summary), series_name = COALESCE(?, series_name), 
+                series_index = COALESCE(?, series_index), goodreads_id = COALESCE(?, goodreads_id), 
+                asin = COALESCE(?, asin), olid = COALESCE(?, olid), genres = COALESCE(?, genres)
         """
         params = [clean_subtitle, clean_publisher, clean_year, p_pages, p_audio, clean_summary, 
                   clean_series, p_series_idx, clean_gr, clean_asin, clean_olid, clean_genres]

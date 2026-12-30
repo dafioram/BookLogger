@@ -151,6 +151,11 @@ def init_db():
            OR target_book_id NOT IN (SELECT id FROM books)
     """)
 
+    # Older versions saved a missing ISBN / Open Library ID as the text "None"
+    book_columns = {row[1] for row in cursor.execute("PRAGMA table_info(books)")}
+    for column in book_columns & {"isbn13", "olid"}:
+        cursor.execute(f"UPDATE books SET {column} = NULL WHERE {column} = 'None'")
+
     # Keep book-level read_status in sync with per-session DNF flags
     recalculate_all_read_statuses(conn)
 
