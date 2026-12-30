@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request, Form, HTTPException, Body
+from fastapi import FastAPI, Request, Form, HTTPException, Body, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +15,7 @@ from typing import List, Optional
 # --- LOCAL IMPORTS ---
 from .database import init_db, get_db_connection, backup_database
 from .metadata import search_aggregated
+from .stats import load_year_stats, fetch_covers, format_slices
 from .utils import (
     format_minutes, 
     format_runtime, 
@@ -124,94 +125,38 @@ async def stats_page(request: Request, year: int = None):
     available_years = [int(r['y']) for r in years_rows if r['y']]
     if current_year not in available_years: available_years.insert(0, current_year)
     
-    # 2. Monthly Data (Bar Chart)
-    monthly_query = """
-        SELECT 
-            strftime('%m', l.date_finished) as month,
-            COUNT(CASE WHEN COALESCE(l.is_dnf, 0) = 0 THEN 1 END) as books,
-            COUNT(CASE WHEN l.is_dnf = 1 THEN 1 END) as dnf,
-            SUM(l.hours_read) as hours,
-            SUM(CASE WHEN COALESCE(l.is_dnf, 0) = 0 THEN b.total_pages ELSE 0 END) as pages
-        FROM reading_logs l
-        JOIN user_books ub ON l.user_book_id = ub.id
-        JOIN books b ON ub.book_id = b.id
-        WHERE strftime('%Y', l.date_finished) = ?
-        GROUP BY month
-        ORDER BY month
-    """
-    rows = conn.execute(monthly_query, (str(selected_year),)).fetchall()
-    
-    labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    data_books = [0] * 12
-    data_dnf = [0] * 12
-    data_hours = [0] * 12
-    data_pages = [0] * 12
-    
-    for r in rows:
-        idx = int(r['month']) - 1
-        data_books[idx] = r['books']
-        data_dnf[idx] = r['dnf']
-        data_hours[idx] = round(r['hours'] or 0, 1)
-        data_pages[idx] = r['pages'] or 0
-
-    # 3. Format Breakdown (Pie Chart)
-    format_data = conn.execute("""
-        SELECT format_consumed, COUNT(*) as count
-        FROM reading_logs
-        WHERE strftime('%Y', date_finished) = ?
-        GROUP BY format_consumed
-    """, (str(selected_year),)).fetchall()
-    
-    format_labels = [row['format_consumed'] for row in format_data]
-    format_counts = [row['count'] for row in format_data]
-
-    # 4. Chronological Log List
-    logs_rows = conn.execute("""
-        SELECT 
-            ub.id as book_id,
-            b.title, 
-            b.author, 
-            b.cover_url, 
-            b.cover_path,
-            ub.effective_user_rating as user_rating,
-            rl.date_finished, 
-            rl.format_consumed, 
-            rl.is_borrowed,
-            rl.is_dnf,
-            rl.hours_read
-        FROM reading_logs rl
-        JOIN user_books ub ON rl.user_book_id = ub.id
-        JOIN books b ON ub.book_id = b.id
-        WHERE strftime('%Y', rl.date_finished) = ?
-        ORDER BY rl.date_finished ASC, rl.id ASC
-    """, (str(selected_year),)).fetchall()
-    
-    logs = []
-    for row in logs_rows:
-        r = dict(row)
-        if r.get('cover_path'): r['cover_url'] = r['cover_path']
-        
-        # --- NEW: Rounding the hours for the list view ---
-        if r.get('hours_read') is not None:
-            r['hours_read'] = round(r['hours_read'], 1)
-            
-        logs.append(r)
-
+    # 2. Monthly totals, formats and log for the selected year
+    year_stats = load_year_stats(conn, selected_year)
     conn.close()
     
     return templates.TemplateResponse(request, "stats.html", {
         "request": request,
-        "selected_year": selected_year,
         "available_years": available_years,
-        "labels": labels,          
-        "data_books": data_books, 
-        "data_dnf": data_dnf,
-        "data_hours": data_hours, 
-        "data_pages": data_pages,
-        "format_labels": format_labels,
-        "format_counts": format_counts,
-        "logs": logs
+        **year_stats
     })
+
+@app.get("/stats/export", response_class=HTMLResponse)
+async def export_stats(request: Request, year: int = None, print_view: bool = Query(False, alias="print")):
+    """
+    One year's stats as a single self-contained HTML file (styles, charts and
+    covers included). Downloads by default; with print=1 it opens in the
+    browser with the print dialog, for saving as a PDF.
+    """
+    selected_year = year if year else date.today().year
+    conn = get_db_connection()
+    year_stats = load_year_stats(conn, selected_year)
+    conn.close()
+    
+    covers = await fetch_covers([log['cover_url'] for log in year_stats['logs']])
+    headers = {} if print_view else {"Content-Disposition": f'attachment; filename="reading-stats-{selected_year}.html"'}
+    return templates.TemplateResponse(request, "stats_export.html", {
+        "request": request,
+        **year_stats,
+        "covers": covers,
+        "formats": format_slices(year_stats['format_labels'], year_stats['format_counts']),
+        "saved_on": date.today(),
+        "print_view": print_view
+    }, headers=headers)
 
 @app.get("/top_books", response_class=HTMLResponse)
 async def top_books_page(request: Request):
