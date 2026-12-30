@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .utils import IS_REREAD_SQL
+
 MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 # --- YEARLY DATA (shared by the stats page and the snapshot) ---
@@ -48,7 +50,7 @@ def load_year_stats(conn, year):
     """, (str(year),)).fetchall()
 
     # 3. Chronological Log List
-    logs_rows = conn.execute("""
+    logs_rows = conn.execute(f"""
         SELECT 
             ub.id as book_id,
             b.title, 
@@ -60,7 +62,8 @@ def load_year_stats(conn, year):
             rl.format_consumed, 
             rl.is_borrowed,
             rl.is_dnf,
-            rl.hours_read
+            rl.hours_read,
+            {IS_REREAD_SQL} as is_reread
         FROM reading_logs rl
         JOIN user_books ub ON rl.user_book_id = ub.id
         JOIN books b ON ub.book_id = b.id
@@ -86,6 +89,7 @@ def load_year_stats(conn, year):
         "labels": MONTH_LABELS,
         "data_books": data_books,
         "data_dnf": data_dnf,
+        "rereads": sum(1 for log in logs if log['is_reread'] and not log['is_dnf']),
         "data_hours": data_hours,
         "data_pages": data_pages,
         "format_labels": [row['format_consumed'] for row in format_data],

@@ -1,0 +1,7 @@
+{# First Read / Reread badge for one reading session (expects `log`).
+   A DNF session only gets one if the book had been finished before. #}
+{% if log.is_reread %}
+<span class="bg-slate-600 text-white text-[10px] px-2 py-0.5 rounded-full border border-slate-600 uppercase tracking-wide font-bold whitespace-nowrap">↻ Reread</span>
+{% elif not log.is_dnf %}
+<span class="bg-white text-slate-600 text-[10px] px-2 py-0.5 rounded-full border border-slate-300 uppercase tracking-wide font-bold whitespace-nowrap">First Read</span>
+{% endif %}

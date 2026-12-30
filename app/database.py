@@ -106,6 +106,9 @@ def init_db():
     )
     ''')
 
+    # Speeds up finding a book's other sessions (first read / reread checks)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_reading_logs_user_book ON reading_logs(user_book_id)")
+
     # 4. Tags Definition
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS tags (

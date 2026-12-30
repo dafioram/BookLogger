@@ -27,6 +27,9 @@
         <div class="bg-blue-600 text-white p-6 rounded-lg shadow-lg flex flex-col justify-center">
             <div class="text-4xl font-bold">{{ data_books|sum }}</div>
             <div class="text-blue-100 uppercase text-xs font-bold tracking-wider">Books Finished</div>
+            {% if rereads %}
+            <div class="text-blue-200 text-xs mt-1">{{ data_books|sum - rereads }} first-time · {{ rereads }} reread{{ "s" if rereads != 1 }}</div>
+            {% endif %}
             {% if data_dnf|sum %}
             <div class="text-blue-200 text-xs mt-1">+ {{ data_dnf|sum }} DNF</div>
             {% endif %}
@@ -100,6 +103,7 @@
                     <div class="text-xs text-gray-500 truncate mb-1">{{ log.author }}</div>
                     
                     <div class="flex flex-wrap gap-2">
+                        {% include "partials/read_badge.html" %}
                         {% if log.is_dnf %}
                         <span class="bg-red-100 text-red-700 text-[10px] px-2 py-0.5 rounded-full border border-red-200 uppercase tracking-wide font-bold">
                             DNF
