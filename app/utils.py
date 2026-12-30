@@ -1,6 +1,10 @@
 import math
 import json
 import urllib.parse
+from html import escape
+from html.parser import HTMLParser
+
+from markupsafe import Markup
 
 # --- CONSTANTS ---
 # The Map for Relationship Logic
@@ -38,6 +42,35 @@ def format_runtime(mins):
     h = mins // 60
     m = mins % 60
     return f"{h}h {m}m"
+
+class _SafeHTMLParser(HTMLParser):
+    """Rebuilds HTML keeping only plain formatting tags, without their attributes."""
+    ALLOWED = {"p", "br", "b", "strong", "i", "em", "u", "ul", "ol", "li"}
+    DROP_CONTENT = {"script", "style"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out = []
+        self.dropping = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.DROP_CONTENT: self.dropping = True
+        elif tag in self.ALLOWED: self.out.append(f"<{tag}>")
+
+    def handle_endtag(self, tag):
+        if tag in self.DROP_CONTENT: self.dropping = False
+        elif tag in self.ALLOWED: self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self.dropping: self.out.append(escape(data))
+
+def safe_html(text):
+    """Shows book summaries with basic formatting but no scripts, links or attributes."""
+    if not text: return ""
+    parser = _SafeHTMLParser()
+    parser.feed(text)
+    parser.close()
+    return Markup("".join(parser.out))
 
 # --- DATA PROCESSING HELPERS ---
 def process_book_row(row):

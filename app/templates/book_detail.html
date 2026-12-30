@@ -72,7 +72,7 @@
             <div class="text-left mb-4">
                 <h3 class="font-bold text-slate-400 uppercase text-xs mb-1 ml-1">Synopsis</h3>
                 <div class="prose max-w-none text-slate-700 text-base leading-relaxed bg-slate-50 p-6 rounded-lg border border-slate-200 shadow-inner max-h-48 overflow-y-auto">
-                    {{ book.summary | safe }}
+                    {{ book.summary | safe_html }}
                 </div>
             </div>
 
