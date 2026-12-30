@@ -52,7 +52,7 @@
         .tile { color: #fff; border-radius: 8px; padding: 16px; }
         .tile b { display: block; font-size: 30px; line-height: 1.15; }
         .tile span { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-        .tile small { font-size: 11px; }
+        .tile small { display: block; font-size: 11px; text-wrap: balance; }
 
         .charts { display: grid; gap: 16px; margin-bottom: 24px; }
         .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; break-inside: avoid; }
@@ -80,6 +80,8 @@
         .book span { font-size: 12px; color: #64748b; }
         .tags { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; }
         .tags i { font-style: normal; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 1px 8px; border-radius: 99px; background: #f1f5f9; color: #475569; }
+        .tags .t-first { background: #fff; color: #475569; box-shadow: inset 0 0 0 1px #cbd5e1; }
+        .tags .t-reread { background: #475569; color: #fff; }
         .tags .t-dnf { background: #fee2e2; color: #b91c1c; }
         .tags .t-borrowed { background: #ffedd5; color: #9a3412; }
         .score { flex: none; text-align: right; font-size: 12px; color: #64748b; }
@@ -114,6 +116,7 @@
     <div class="tiles">
         <div class="tile" style="background:#2563eb">
             <b>{{ data_books|sum }}</b><span>Books Finished</span>
+            {% if rereads %}<small>{{ data_books|sum - rereads }} first-time · {{ rereads }} reread{{ "s" if rereads != 1 }}</small>{% endif %}
             {% if data_dnf|sum %}<small>+ {{ data_dnf|sum }} DNF</small>{% endif %}
         </div>
         <div class="tile" style="background:#9333ea"><b>{{ "{:,.1f}".format(data_hours|sum) }}</b><span>Hours Read</span></div>
@@ -162,6 +165,7 @@
                 <b>{{ log.title }}</b>
                 <span>{{ log.author or "" }}</span>
                 <div class="tags">
+                    {% if log.is_reread %}<i class="t-reread">↻ Reread</i>{% elif not log.is_dnf %}<i class="t-first">First Read</i>{% endif %}
                     {% if log.is_dnf %}<i class="t-dnf">DNF</i>{% endif %}
                     {% if log.format_consumed %}<i>{{ log.format_consumed }}</i>{% endif %}
                     {% if log.is_borrowed %}<i class="t-borrowed">Borrowed</i>{% endif %}

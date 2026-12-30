@@ -23,6 +23,7 @@ from .utils import (
     recalculate_book_rating, 
     recalculate_read_status,
     safe_html,
+    IS_REREAD_SQL,
     RELATION_MAP
 )
 
@@ -51,12 +52,13 @@ async def dashboard(request: Request):
     conn = get_db_connection()
     
     # 1. Lifetime Stats
-    stats = conn.execute("""
+    stats = conn.execute(f"""
         SELECT
-            COUNT(CASE WHEN COALESCE(l.is_dnf, 0) = 0 THEN 1 END) as books_read,
-            COUNT(CASE WHEN l.is_dnf = 1 THEN 1 END) as books_dnf,
-            SUM(l.hours_read) as total_hours
-        FROM reading_logs l
+            COUNT(CASE WHEN COALESCE(rl.is_dnf, 0) = 0 THEN 1 END) as books_read,
+            COUNT(CASE WHEN COALESCE(rl.is_dnf, 0) = 0 AND {IS_REREAD_SQL} THEN 1 END) as rereads,
+            COUNT(CASE WHEN rl.is_dnf = 1 THEN 1 END) as books_dnf,
+            SUM(rl.hours_read) as total_hours
+        FROM reading_logs rl
     """).fetchone()
     
     # 2. Total Library Count
@@ -77,12 +79,13 @@ async def dashboard(request: Request):
     on_deck_count = len(on_deck)
     
     # 4. Recent Logs
-    recent = conn.execute("""
-        SELECT ub.id as book_id, b.title, l.date_finished, l.hours_read, l.is_dnf
-        FROM reading_logs l
-        JOIN user_books ub ON l.user_book_id = ub.id
+    recent = conn.execute(f"""
+        SELECT ub.id as book_id, b.title, rl.date_finished, rl.hours_read, rl.is_dnf,
+               {IS_REREAD_SQL} as is_reread
+        FROM reading_logs rl
+        JOIN user_books ub ON rl.user_book_id = ub.id
         JOIN books b ON ub.book_id = b.id
-        ORDER BY l.date_finished DESC, l.id DESC
+        ORDER BY rl.date_finished DESC, rl.id DESC
         LIMIT 10
     """).fetchall()
     

@@ -125,6 +125,20 @@ READ_STATUS_SQL = """
     END
 """
 
+# True when the book had already been finished before this session. Unfinished
+# (DNF) sessions don't count as having read it. Worked out on the fly, so it
+# stays right when sessions are added out of order, edited or deleted.
+# Use in queries where reading_logs is aliased as 'rl'.
+IS_REREAD_SQL = """
+    EXISTS (
+        SELECT 1 FROM reading_logs prev
+        WHERE prev.user_book_id = rl.user_book_id
+          AND COALESCE(prev.is_dnf, 0) = 0
+          AND (prev.date_finished < rl.date_finished
+               OR (prev.date_finished = rl.date_finished AND prev.id < rl.id))
+    )
+"""
+
 def recalculate_read_status(conn, user_book_id):
     """Re-derives user_books.read_status from the book's reading sessions."""
     conn.execute(f"UPDATE user_books SET read_status = {READ_STATUS_SQL} WHERE id = ?", (user_book_id,))
