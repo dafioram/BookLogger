@@ -1,0 +1,186 @@
+{# Self-contained on purpose: no base.html, CDN scripts or links back to the app,
+   so a saved copy keeps working offline and after the app is gone. #}
+{% macro column_chart(title, series, number="{:,}") %}
+{# series: list of (name, color, 12 values), stacked bottom to top #}
+{% set width = 360 %}{% set base = 166 %}{% set plot = 140 %}{% set slot = width / 12 %}{% set bar = 18 %}
+{% set totals = namespace(all=[]) %}
+{% for m in range(12) %}{% set totals.all = totals.all + [series|map(attribute=2)|map(attribute=m)|sum] %}{% endfor %}
+{% set peak = totals.all|max or 1 %}
+<section class="card">
+    <h2>{{ title }}</h2>
+    <svg viewBox="0 0 {{ width }} 186" role="img" aria-label="{{ title }}">
+        <line x1="0" x2="{{ width }}" y1="{{ base }}" y2="{{ base }}" class="axis"/>
+        {% for m in range(12) %}
+        {% set x = m * slot + (slot - bar) / 2 %}
+        {% set top = namespace(y=base) %}
+        {% for name, color, values in series if values[m] %}
+        {% set h = [values[m] / peak * plot, 2]|max %}
+        {% set gap = 0 if top.y == base else 2 %}
+        {% set r = [4, h / 2]|min if loop.last else 0 %}
+        {% set top.y = top.y - h %}
+        <path fill="{{ color }}" d="M{{ x|round(2) }} {{ (top.y + h - gap)|round(2) }}V{{ (top.y + r)|round(2) }}q0 -{{ r }} {{ r }} -{{ r }}h{{ bar - 2 * r }}q{{ r }} 0 {{ r }} {{ r }}V{{ (top.y + h - gap)|round(2) }}z"><title>{{ labels[m] }}: {{ values[m] }} {{ name }}</title></path>
+        {% endfor %}
+        {% if totals.all[m] %}
+        <text x="{{ m * slot + slot / 2 }}" y="{{ (top.y - 5)|round(2) }}" class="value">{{ number.format(totals.all[m]) }}</text>
+        {% endif %}
+        <text x="{{ m * slot + slot / 2 }}" y="{{ base + 15 }}">{{ labels[m] }}</text>
+        {% endfor %}
+    </svg>
+    {% if series|length > 1 %}
+    <ul class="legend">
+        {% for name, color, values in series %}<li><i style="background:{{ color }}"></i>{{ name }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+</section>
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reading Statistics {{ selected_year }}</title>
+    <style>
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { margin: 0; background: #f3f4f6; color: #1e293b; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+        h1 { font-size: 28px; line-height: 1.2; margin: 0 0 20px; }
+        .toolbar { background: #1e293b; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; }
+        .toolbar a { color: #cbd5e1; font-weight: 700; text-decoration: none; }
+        .toolbar button { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+
+        .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+        .tile { color: #fff; border-radius: 8px; padding: 16px; }
+        .tile b { display: block; font-size: 30px; line-height: 1.15; }
+        .tile span { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+        .tile small { font-size: 11px; }
+
+        .charts { display: grid; gap: 16px; margin-bottom: 24px; }
+        .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; break-inside: avoid; }
+        .card h2 { margin: 0 0 12px; text-align: center; font-size: 12px; text-transform: uppercase; color: #64748b; }
+        svg { display: block; width: 100%; height: auto; }
+        svg text { font-size: 10px; fill: #64748b; text-anchor: middle; }
+        svg .value { fill: #1e293b; font-weight: 600; }
+        svg .total { font-size: 28px; font-weight: 700; fill: #1e293b; }
+        svg .axis { stroke: #cbd5e1; stroke-width: 1; }
+        .legend { list-style: none; display: flex; justify-content: center; gap: 16px; margin: 8px 0 0; padding: 0; font-size: 12px; color: #475569; }
+        .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+        .donut { display: flex; align-items: center; justify-content: center; gap: 24px; }
+        .donut svg { width: 150px; flex: none; }
+        .donut .legend { display: grid; gap: 8px; margin: 0; }
+        .donut .legend b { color: #1e293b; }
+
+        .log { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+        .log h2 { margin: 0; padding: 14px 16px; font-size: 17px; background: #f8fafc; border-radius: 8px 8px 0 0; break-after: avoid; }
+        .row { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid #f1f5f9; break-inside: avoid; }
+        .date { width: 50px; flex: none; white-space: nowrap; font-weight: 700; font-size: 13px; color: #475569; }
+        .cover { width: 40px; height: 58px; flex: none; border-radius: 3px; object-fit: cover; background: #e2e8f0; color: #64748b; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; }
+        .dnf .cover { opacity: .6; filter: grayscale(1); }
+        .book { flex: 1; min-width: 0; }
+        .book b { display: block; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+        .book span { font-size: 12px; color: #64748b; }
+        .tags { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .tags i { font-style: normal; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 1px 8px; border-radius: 99px; background: #f1f5f9; color: #475569; }
+        .tags .t-dnf { background: #fee2e2; color: #b91c1c; }
+        .tags .t-borrowed { background: #ffedd5; color: #9a3412; }
+        .score { flex: none; text-align: right; font-size: 12px; color: #64748b; }
+        .score b { display: block; font-size: 13px; color: #a16207; }
+        .empty { padding: 32px; text-align: center; color: #64748b; }
+        footer { margin-top: 16px; text-align: center; font-size: 12px; color: #64748b; }
+
+        @media (min-width: 720px) { .charts { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 480px) { .tile { padding: 12px 10px; } .tile b { font-size: 22px; } .tile span { font-size: 10px; } }
+        @media print {
+            @page { margin: 12mm; }
+            body { background: #fff; }
+            main { max-width: none; padding: 0; }
+            .toolbar { display: none; }
+            .charts { grid-template-columns: 1fr 1fr; gap: 10px; }
+            .donut { gap: 14px; }
+            .donut svg { width: 120px; }
+            .row { padding: 7px 16px; }
+        }
+    </style>
+</head>
+<body>
+{% if print_view %}
+<div class="toolbar">
+    <a href="/stats?year={{ selected_year }}">← Back to stats</a>
+    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+</div>
+{% endif %}
+<main>
+    <h1>Reading Statistics {{ selected_year }}</h1>
+
+    <div class="tiles">
+        <div class="tile" style="background:#2563eb">
+            <b>{{ data_books|sum }}</b><span>Books Finished</span>
+            {% if data_dnf|sum %}<small>+ {{ data_dnf|sum }} DNF</small>{% endif %}
+        </div>
+        <div class="tile" style="background:#9333ea"><b>{{ "{:,.1f}".format(data_hours|sum) }}</b><span>Hours Read</span></div>
+        <div class="tile" style="background:#047857"><b>{{ "{:,}".format(data_pages|sum) }}</b><span>Pages Read</span></div>
+    </div>
+
+    {% if logs %}
+    <div class="charts">
+        {% set finished = [("Finished", "#2563eb", data_books)] %}
+        {{ column_chart("Books per Month", finished + [("DNF", "#ef4444", data_dnf)] if data_dnf|sum else finished) }}
+        {{ column_chart("Hours per Month", [("hours", "#9333ea", data_hours)], number="{:,.1f}") }}
+        {{ column_chart("Pages per Month", [("pages", "#10b981", data_pages)]) }}
+        <section class="card">
+            <h2>Format Breakdown</h2>
+            <div class="donut">
+                <svg viewBox="0 0 160 160" role="img" aria-label="Format Breakdown">
+                    {% for f in formats %}
+                    {# pathLength=100 lets the dashes be written as percentages; 0.8 is the gap between slices #}
+                    <circle cx="80" cy="80" r="58" fill="none" stroke="{{ f.color }}" stroke-width="32" pathLength="100" transform="rotate(-90 80 80)"
+                        {% if formats|length > 1 %}stroke-dasharray="{{ [f.percent - 0.8, 0.4]|max|round(3) }} 100" stroke-dashoffset="-{{ f.start|round(3) }}"{% endif %}><title>{{ f.label }}: {{ f.count }}</title></circle>
+                    {% endfor %}
+                    <text x="80" y="84" class="total">{{ logs|length }}</text>
+                    <text x="80" y="99">logged</text>
+                </svg>
+                <ul class="legend">
+                    {% for f in formats %}
+                    <li><i style="background:{{ f.color }}"></i>{{ f.label }} <b>{{ f.count }}</b> ({{ f.percent|round|int }}%)</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+    </div>
+    {% endif %}
+
+    <section class="log">
+        <h2>Reading Log - {{ selected_year }}</h2>
+        {% for log in logs %}
+        <div class="row {% if log.is_dnf %}dnf{% endif %}">
+            <div class="date">{{ labels[log.date_finished[5:7]|int - 1] }} {{ log.date_finished[8:10]|int }}</div>
+            {% if covers[log.cover_url] %}
+            <img class="cover" src="{{ covers[log.cover_url] }}" alt="">
+            {% else %}
+            <div class="cover" aria-hidden="true">{{ log.title[:1] }}</div>
+            {% endif %}
+            <div class="book">
+                <b>{{ log.title }}</b>
+                <span>{{ log.author or "" }}</span>
+                <div class="tags">
+                    {% if log.is_dnf %}<i class="t-dnf">DNF</i>{% endif %}
+                    {% if log.format_consumed %}<i>{{ log.format_consumed }}</i>{% endif %}
+                    {% if log.is_borrowed %}<i class="t-borrowed">Borrowed</i>{% endif %}
+                </div>
+            </div>
+            <div class="score">
+                {% if log.user_rating %}<b>★ {{ log.user_rating }}</b>{% endif %}
+                {% if log.hours_read %}{{ log.hours_read }}h{% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="empty">No books logged for {{ selected_year }}.</div>
+        {% endfor %}
+    </section>
+
+    <footer>Saved from BookTracker on {{ labels[saved_on.month - 1] }} {{ saved_on.day }}, {{ saved_on.year }}</footer>
+</main>
+{% if print_view %}
+<script>window.addEventListener('load', () => window.print());</script>
+{% endif %}
+</body>
+</html>
